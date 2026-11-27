@@ -194,6 +194,22 @@ button{cursor:pointer}
 .scroll b{display:block;font-size:20px;margin-top:3px;animation:bounce 1.6s infinite}
 @keyframes bounce{50%{transform:translateY(5px)}}
 
+
+/* Bride and groom family names */
+.family-details{
+  width:min(620px,100%);margin:12px auto 15px;padding:13px 10px;
+  display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;
+  border-top:1px solid var(--paper-line);border-bottom:1px solid var(--paper-line);
+  background:rgba(255,255,255,.18);
+}
+.family-side{min-width:0;text-align:center}
+.family-label{font-size:8px;letter-spacing:1.8px;color:var(--gold);font-weight:600;margin-bottom:5px}
+.family-person{font:600 22px "Cormorant Garamond",serif;color:var(--green);margin-bottom:2px}
+.family-caption{font:italic 14px "Cormorant Garamond",serif;color:#777163;margin:3px 0}
+.parent-name{font:500 15px "Cormorant Garamond",serif;color:#52645b;line-height:1.35}
+.family-divider{color:var(--gold);font-size:17px}
+@media(max-width:420px){.family-details{gap:5px;padding:11px 3px}.family-person{font-size:18px}.parent-name{font-size:13px}.family-label{font-size:7px;letter-spacing:1px}}
+
 /* mosque circular art */
 .mosque-circle{
   width:132px;height:132px;border-radius:50%;margin:12px auto 5px;
@@ -397,6 +413,24 @@ button{cursor:pointer}
         <div class="person" id="groom">Groom Name</div>
       </div>
 
+      <div class="family-details" aria-label="Bride and groom parents">
+        <div class="family-side">
+          <div class="family-label">BRIDE'S FAMILY</div>
+          <div class="family-person" id="brideFamilyName">Bride Name</div>
+          <div class="family-caption">Daughter of</div>
+          <div class="parent-name" id="brideFather">Bride's Father</div>
+          <div class="parent-name" id="brideMother">Bride's Mother</div>
+        </div>
+        <div class="family-divider" aria-hidden="true">✦</div>
+        <div class="family-side">
+          <div class="family-label">GROOM'S FAMILY</div>
+          <div class="family-person" id="groomFamilyName">Groom Name</div>
+          <div class="family-caption">Son of</div>
+          <div class="parent-name" id="groomFather">Groom's Father</div>
+          <div class="parent-name" id="groomMother">Groom's Mother</div>
+        </div>
+      </div>
+
       <div class="request">
         request the pleasure of your company<br>
         as they begin their beautiful journey together.
@@ -515,50 +549,34 @@ button{cursor:pointer}
 const WEDDING = {
   bride: "Bride Name",
   groom: "Groom Name",
-
   countdownDate: "2026-12-12T19:00:00",
-
   mainDate: "Saturday · 12 December 2026",
   mainDetails: "7:00 PM onwards · Venue Name · City, State",
-
   events: {
-    mehndi: {
-      date: "10 DECEMBER · 5:00 PM",
-      venue: "Venue Name<br>City, State",
-      map: "https://www.google.com/maps"
-    },
-    nikah: {
-      date: "12 DECEMBER · 7:00 PM",
-      venue: "Venue Name<br>City, State",
-      map: "https://www.google.com/maps"
-    },
-    walima: {
-      date: "14 DECEMBER · 8:00 PM",
-      venue: "Venue Name<br>City, State",
-      map: "https://www.google.com/maps"
-    }
+    mehndi: {date:"10 DECEMBER · 5:00 PM",venue:"Venue Name<br>City, State",map:"https://www.google.com/maps"},
+    nikah: {date:"12 DECEMBER · 7:00 PM",venue:"Venue Name<br>City, State",map:"https://www.google.com/maps"},
+    walima: {date:"14 DECEMBER · 8:00 PM",venue:"Venue Name<br>City, State",map:"https://www.google.com/maps"}
   },
-
   rsvpUrl: "#",
   locationUrl: "https://www.google.com/maps",
-
-  calendar: {
-    title: "Wedding of Bride & Groom",
-    location: "Venue Name, City, State",
-    description: "Wedding celebration"
-  },
-
-  /* Optional: put your music file path here.
-     Example: "assets/wedding-music.mp3" */
-  musicFile: "__STREAMLIT_MUSIC_DATA__"
+  calendar: {title:"Wedding of Bride & Groom",location:"Venue Name, City, State",description:"Wedding celebration"},
+  musicFile: "__STREAMLIT_MUSIC_DATA__",
+  ...__WEDDING_CONFIG_JSON__
 };
+const AUTHORIZED_GUEST_NAME = __AUTHORIZED_GUEST_NAME__;
 /* ========================================================= */
 
 const $ = id => document.getElementById(id);
 
 function loadWeddingData(){
-  $("bride").textContent = WEDDING.bride;
-  $("groom").textContent = WEDDING.groom;
+  $("bride").textContent = WEDDING.bride || "Bride Name";
+  $("groom").textContent = WEDDING.groom || "Groom Name";
+  $("brideFamilyName").textContent = WEDDING.bride || "Bride Name";
+  $("groomFamilyName").textContent = WEDDING.groom || "Groom Name";
+  $("brideFather").textContent = WEDDING.bride_father || "";
+  $("brideMother").textContent = WEDDING.bride_mother || "";
+  $("groomFather").textContent = WEDDING.groom_father || "";
+  $("groomMother").textContent = WEDDING.groom_mother || "";
   $("signature").textContent = WEDDING.bride + " & " + WEDDING.groom;
   $("mainDate").textContent = WEDDING.mainDate;
   $("mainDetails").textContent = WEDDING.mainDetails;
@@ -571,6 +589,11 @@ function loadWeddingData(){
 }
 
 let guestName = "";
+if (AUTHORIZED_GUEST_NAME) {
+  $("guestInput").value = AUTHORIZED_GUEST_NAME;
+  $("guestInput").readOnly = true;
+  $("guestInput").setAttribute("aria-label", "Verified guest name");
+}
 
 function setGuestName(name){
   guestName = name.trim();
