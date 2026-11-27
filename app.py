@@ -150,56 +150,125 @@ def admin_panel(client):
 
     tab_guests, tab_family, tab_logs = st.tabs(["Guest access", "Wedding & family details", "Access history"])
 
+    
     with tab_guests:
         st.subheader("Approved guest list")
-        st.write("Only active guests with a valid invitation code can open the invitation.")
+        st.write(
+            "Only active guests whose names are on this list "
+            "can open the invitation."
+        )
+
         with st.form("add_guest_form", clear_on_submit=True):
             guest_name = st.text_input("Guest full name", max_chars=100)
-            submitted = st.form_submit_button("Add approved guest", type="primary")
+            submitted = st.form_submit_button(
+                "Add approved guest",
+                type="primary"
+            )
+
         if submitted:
-            if not guest_name.strip():
+            clean_name = " ".join(guest_name.split())
+
+            if not clean_name:
                 st.error("Enter the guest's name.")
             else:
-                code = make_guest_code()
-                client.table("wedding_guests").insert({
-                    "guest_name": guest_name.strip(),
-                    "code_hash": code_hash(code),
-                    "is_active": True,
-                }).execute()
-                st.session_state.new_guest_code = {"name": guest_name.strip(), "code": code}
-                st.rerun()
+                existing_guests = (
+                    client.table("wedding_guests")
+                    .select("id,guest_name")
+                    .execute()
+                    .data or []
+                )
 
-        if st.session_state.get("new_guest_code"):
-            issued = st.session_state.new_guest_code
-            st.success(f"Invitation code created for {issued['name']}")
-            st.code(issued["code"], language=None)
-            st.warning("Copy and send this code to the guest now. For security, the original code is not stored and cannot be displayed again.")
-            if st.button("I have copied the code"):
-                del st.session_state.new_guest_code
-                st.rerun()
+                duplicate = any(
+                    " ".join(row["guest_name"].split()).casefold()
+                    == clean_name.casefold()
+                    for row in existing_guests
+                )
 
-        guests = client.table("wedding_guests").select("id,guest_name,is_active,created_at").order("created_at", desc=True).execute().data or []
+                if duplicate:
+                    st.error("A guest with this name already exists.")
+                else:
+                    # Keep the legacy code_hash column populated for
+                    # compatibility with the existing Supabase schema.
+                    placeholder_hash = hashlib.sha256(
+                        secrets.token_bytes(32)
+                    ).hexdigest()
+
+                    client.table("wedding_guests").insert({
+                        "guest_name": clean_name,
+                        "code_hash": placeholder_hash,
+                        "is_active": True,
+                    }).execute()
+
+                    st.success(f"{clean_name} added to the approved guest list.")
+                    st.rerun()
+
+        guests = (
+            client.table("wedding_guests")
+            .select("id,guest_name,is_active,created_at")
+            .order("created_at", desc=True)
+            .execute()
+            .data or []
+        )
+
         if not guests:
             st.info("No guests have been added yet.")
+
         for guest in guests:
             with st.container(border=True):
                 c1, c2, c3 = st.columns([3, 1, 1])
+
                 c1.markdown(f"**{guest['guest_name']}**")
-                c2.write("Active" if guest["is_active"] else "Revoked")
-                new_active = c3.toggle("Allow access", value=bool(guest["is_active"]), key=f"active_{guest['id']}", label_visibility="collapsed")
+                c2.write("Active" if guest["is_active"] else "Inactive")
+
+                new_active = c3.toggle(
+                    "Allow access",
+                    value=bool(guest["is_active"]),
+                    key=f"active_{guest['id']}",
+                    label_visibility="collapsed"
+                )
+
                 if new_active != bool(guest["is_active"]):
-                    client.table("wedding_guests").update({"is_active": new_active}).eq("id", guest["id"]).execute()
+                    client.table("wedding_guests").update({
+                        "is_active": new_active
+                    }).eq("id", guest["id"]).execute()
                     st.rerun()
+
                 with st.expander("Edit or remove"):
-                    edited_name = st.text_input("Guest name", value=guest["guest_name"], key=f"name_{guest['id']}")
+                    edited_name = st.text_input(
+                        "Guest name",
+                        value=guest["guest_name"],
+                        key=f"name_{guest['id']}"
+                    )
+
                     e1, e2 = st.columns(2)
+
                     if e1.button("Save name", key=f"save_{guest['id']}"):
-                        if edited_name.strip():
-                            client.table("wedding_guests").update({"guest_name": edited_name.strip()}).eq("id", guest["id"]).execute()
-                            st.rerun()
+                        clean_edited_name = " ".join(edited_name.split())
+
+                        if not clean_edited_name:
+                            st.error("Guest name cannot be empty.")
+                        else:
+                            duplicate = any(
+                                row["id"] != guest["id"]
+                                and " ".join(row["guest_name"].split()).casefold()
+                                == clean_edited_name.casefold()
+                                for row in guests
+                            )
+
+                            if duplicate:
+                                st.error("Another guest already has this name.")
+                            else:
+                                client.table("wedding_guests").update({
+                                    "guest_name": clean_edited_name
+                                }).eq("id", guest["id"]).execute()
+                                st.rerun()
+
                     if e2.button("Delete guest", key=f"delete_{guest['id']}"):
-                        client.table("wedding_guests").delete().eq("id", guest["id"]).execute()
+                        client.table("wedding_guests").delete().eq(
+                            "id", guest["id"]
+                        ).execute()
                         st.rerun()
+
 
     with tab_family:
         st.subheader("Names shown on the invitation")
@@ -235,26 +304,92 @@ def admin_panel(client):
             st.info("No access attempts have been recorded yet.")
 
 
+
 def guest_gate(client):
-    st.markdown("<div style='text-align:center;font-size:42px'>💍</div>", unsafe_allow_html=True)
+    st.markdown(
+        "<div style='text-align:center;font-size:42px'>💍</div>",
+        unsafe_allow_html=True
+    )
     st.title("A Personal Invitation Awaits")
-    st.markdown("<p style='text-align:center;color:#746f63'>This invitation is private. Please enter the unique access code shared with you.</p>", unsafe_allow_html=True)
+    st.markdown(
+        "<p style='text-align:center;color:#746f63'>"
+        "This invitation is private. Please enter your name to continue."
+        "</p>",
+        unsafe_allow_html=True
+    )
+
     with st.form("guest_access_form"):
-        code = st.text_input("Your invitation access code", placeholder="WED-XXXXXXXXXX", max_chars=20).strip()
-        submitted = st.form_submit_button("Verify & open invitation", type="primary", use_container_width=True)
+        guest_name = st.text_input(
+            "Your full name",
+            placeholder="Enter your name",
+            max_chars=100
+        ).strip()
+
+        submitted = st.form_submit_button(
+            "Verify & open invitation",
+            type="primary",
+            use_container_width=True
+        )
+
     if submitted:
-        if not code:
-            st.error("Enter your invitation access code.")
+        if not guest_name:
+            st.error("Please enter your name.")
             return None
-        result = client.table("wedding_guests").select("id,guest_name,is_active").eq("code_hash", code_hash(code)).limit(1).execute()
-        guest = result.data[0] if result.data else None
-        if guest and guest.get("is_active"):
-            log_access(client, guest["id"], guest["guest_name"], "approved")
-            st.session_state.authorized_guest = {"id": guest["id"], "name": guest["guest_name"]}
+
+        normalized_name = " ".join(guest_name.split()).casefold()
+
+        result = (
+            client.table("wedding_guests")
+            .select("id,guest_name,is_active")
+            .eq("is_active", True)
+            .execute()
+        )
+
+        matches = [
+            row for row in (result.data or [])
+            if " ".join(row["guest_name"].split()).casefold()
+            == normalized_name
+        ]
+
+        if len(matches) == 1:
+            guest = matches[0]
+
+            log_access(
+                client,
+                guest["id"],
+                guest["guest_name"],
+                "approved",
+                "Name verified"
+            )
+
+            st.session_state.authorized_guest = {
+                "id": guest["id"],
+                "name": guest["guest_name"]
+            }
             st.rerun()
-        log_access(client, guest["id"] if guest else None, guest["guest_name"] if guest else "Unknown", "blocked", "Invalid or revoked invitation code")
-        st.error("This code is invalid or has been deactivated. Please contact the host.")
+
+        elif len(matches) > 1:
+            log_access(
+                client, None, guest_name, "blocked",
+                "Ambiguous guest name"
+            )
+            st.error(
+                "We couldn't uniquely verify this name. "
+                "Please contact the host."
+            )
+
+        else:
+            log_access(
+                client, None, guest_name, "blocked",
+                "Name not found or guest inactive"
+            )
+            st.error(
+                "This name is not on the guest list. "
+                "Please contact the host."
+            )
+
     return None
+
 
 
 def render_invitation(client, guest):
